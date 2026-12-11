@@ -43,6 +43,8 @@ export const DEFAULT_STABLE_SESSION_TITLE = false
 export const DEFAULT_HIDE_SESSION_HOVER_ACTIONS = false
 /** Default state of the keep-turn-rail tweak (off: the host's 900px container query stands). */
 export const DEFAULT_KEEP_TURN_RAIL = false
+/** Default state of the turn-navigation-right tweak (off: the host's start-edge placement stands). */
+export const DEFAULT_TURN_NAVIGATION_RIGHT = false
 /** Default state of the code-block-flush-top tweak. */
 export const DEFAULT_CODE_BLOCK_FLUSH_TOP = true
 /** Default state of the project-running-indicator tweak. */
@@ -230,6 +232,7 @@ export function resolveClientConfig(
     stableSessionTitle: resolveFlag(value?.stableSessionTitle, DEFAULT_STABLE_SESSION_TITLE),
     hideSessionHoverActions: resolveFlag(value?.hideSessionHoverActions, DEFAULT_HIDE_SESSION_HOVER_ACTIONS),
     keepTurnRail: resolveFlag(value?.keepTurnRail, DEFAULT_KEEP_TURN_RAIL),
+    turnNavigationRight: resolveFlag(value?.turnNavigationRight, DEFAULT_TURN_NAVIGATION_RIGHT),
     codeBlockFlushTop: resolveFlag(value?.codeBlockFlushTop, DEFAULT_CODE_BLOCK_FLUSH_TOP),
     projectRunningIndicator: resolveFlag(value?.projectRunningIndicator, DEFAULT_PROJECT_RUNNING_INDICATOR),
     locateCurrentSession: resolveFlag(value?.locateCurrentSession, DEFAULT_LOCATE_CURRENT_SESSION),

@@ -181,6 +181,19 @@ export interface StyleTweaksConfig {
    */
   keepTurnRail?: boolean
   /**
+   * Put the turn-navigation rail back on the chat's end (right) edge.
+   * Through 0.2.2 the rail sat 12 px from the end edge with its hover preview
+   * opening leftward; 0.2.3-alpha.1 moved it to the start edge (preview
+   * rightward), and 0.3.0-alpha.1 narrowed its slot to the start gutter — the
+   * end gutter now belongs to the floating Session panel. On: the rail, its
+   * marks, focus ring and preview mirror back to the end edge, restoring the
+   * 0.2.2-rc.3 arrangement. DSH's own show/hide rule still decides whether the
+   * rail is visible (the "always show" switch above overrides that), and an
+   * open floating Session panel covers the rail. Off (default): the host's
+   * shipped start-edge placement stands.
+   */
+  turnNavigationRight?: boolean
+  /**
    * Collapse the padding above the first line of code inside highlighted
    * code blocks, so the code hugs the top edge of its box (the card's
    * header row in the chat). Only the inside of the box is touched: the
@@ -444,6 +457,11 @@ export const DEFAULT_HIDE_SESSION_HOVER_ACTIONS = false
  * opts into keeping the rail at every chat width.
  */
 export const DEFAULT_KEEP_TURN_RAIL = false
+/**
+ * Default: off — DSH's start-edge placement is what the current host ships;
+ * moving the rail back to the end edge is an opt-in restoration of 0.2.2.
+ */
+export const DEFAULT_TURN_NAVIGATION_RIGHT = false
 /** Default: every shipped tweak is on. */
 export const DEFAULT_CODE_BLOCK_FLUSH_TOP = true
 /** Default: every shipped tweak is on. */
@@ -596,6 +614,7 @@ const FIELDS = {
   stableSessionTitle: z.boolean().default(DEFAULT_STABLE_SESSION_TITLE),
   hideSessionHoverActions: z.boolean().default(DEFAULT_HIDE_SESSION_HOVER_ACTIONS),
   keepTurnRail: z.boolean().default(DEFAULT_KEEP_TURN_RAIL),
+  turnNavigationRight: z.boolean().default(DEFAULT_TURN_NAVIGATION_RIGHT),
   codeBlockFlushTop: z.boolean().default(DEFAULT_CODE_BLOCK_FLUSH_TOP),
   projectRunningIndicator: z.boolean().default(DEFAULT_PROJECT_RUNNING_INDICATOR),
   locateCurrentSession: z.boolean().default(DEFAULT_LOCATE_CURRENT_SESSION),
@@ -663,6 +682,8 @@ export interface ResolvedStyleTweaksConfig {
   hideSessionHoverActions: boolean
   /** Whether the keep-turn-rail tweak is enabled. */
   keepTurnRail: boolean
+  /** Whether the turn-navigation rail is put back on the chat's end edge. */
+  turnNavigationRight: boolean
   /** Whether the code-block-flush-top tweak is enabled. */
   codeBlockFlushTop: boolean
   /** Whether the project-running-indicator tweak is enabled. */
@@ -729,6 +750,7 @@ export function resolveConfig(config: StyleTweaksConfig = {}): ResolvedStyleTwea
     stableSessionTitle: config.stableSessionTitle ?? DEFAULT_STABLE_SESSION_TITLE,
     hideSessionHoverActions: config.hideSessionHoverActions ?? DEFAULT_HIDE_SESSION_HOVER_ACTIONS,
     keepTurnRail: config.keepTurnRail ?? DEFAULT_KEEP_TURN_RAIL,
+    turnNavigationRight: config.turnNavigationRight ?? DEFAULT_TURN_NAVIGATION_RIGHT,
     codeBlockFlushTop: config.codeBlockFlushTop ?? DEFAULT_CODE_BLOCK_FLUSH_TOP,
     projectRunningIndicator: config.projectRunningIndicator ?? DEFAULT_PROJECT_RUNNING_INDICATOR,
     locateCurrentSession: config.locateCurrentSession ?? DEFAULT_LOCATE_CURRENT_SESSION,

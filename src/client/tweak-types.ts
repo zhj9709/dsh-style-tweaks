@@ -23,6 +23,8 @@ export interface ResolvedStyleTweaksConfig {
   hideSessionHoverActions: boolean
   /** Whether the keep-turn-rail tweak is enabled. */
   keepTurnRail: boolean
+  /** Whether the turn-navigation rail is put back on the chat's end edge. */
+  turnNavigationRight: boolean
   /** Whether the code-block-flush-top tweak is enabled. */
   codeBlockFlushTop: boolean
   /** Whether the project-running-indicator tweak is enabled. */

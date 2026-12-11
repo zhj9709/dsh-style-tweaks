@@ -38,6 +38,7 @@ import { injectStableSessionTitleStyles } from './tweaks/stable-session-title.ts
 import { injectHideSessionHoverActionsStyles } from './tweaks/hide-session-hover-actions.ts'
 import { injectOpaqueStatDialogsStyles } from './tweaks/opaque-stat-dialogs.ts'
 import { injectKeepTurnRailStyles } from './tweaks/keep-turn-rail.ts'
+import { setupTurnNavigationRight } from './tweaks/turn-navigation-right.ts'
 import { injectCodeBlockFlushTopStyles } from './tweaks/code-block-flush-top.ts'
 import { setupProjectRunningIndicator } from './tweaks/project-running-indicator.ts'
 import { setupLocateCurrentSession } from './tweaks/locate-current-session.ts'
@@ -78,6 +79,7 @@ const TWEAK_INJECTORS: Record<string, TweakInjector> = {
   'hide-session-hover-actions': () => injectHideSessionHoverActionsStyles(),
   'opaque-stat-dialogs': () => injectOpaqueStatDialogsStyles(),
   'keep-turn-rail': () => injectKeepTurnRailStyles(),
+  'turn-navigation-right': () => setupTurnNavigationRight(),
   'code-block-flush-top': () => injectCodeBlockFlushTopStyles(),
   'project-running-indicator': setupProjectRunningIndicator,
   // The locate scroll glides only while BOTH switches are on: the

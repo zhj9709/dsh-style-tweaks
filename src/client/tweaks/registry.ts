@@ -57,6 +57,15 @@ export const TWEAKS: readonly TweakDescriptor[] = [
     descriptionKey: 'tweak.keepTurnRail.description',
   },
   {
+    id: 'turn-navigation-right',
+    settingKey: 'turnNavigationRight',
+    // Off: the start-edge placement is what 0.2.3-alpha.1+ ships; putting the
+    // 0.2.2 right-edge arrangement back is opt-in.
+    defaultEnabled: false,
+    titleKey: 'tweak.turnNavigationRight.title',
+    descriptionKey: 'tweak.turnNavigationRight.description',
+  },
+  {
     id: 'code-block-flush-top',
     settingKey: 'codeBlockFlushTop',
     defaultEnabled: true,
