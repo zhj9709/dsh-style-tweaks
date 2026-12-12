@@ -40,6 +40,7 @@ import { injectOpaqueStatDialogsStyles } from './tweaks/opaque-stat-dialogs.ts'
 import { injectKeepTurnRailStyles } from './tweaks/keep-turn-rail.ts'
 import { setupTurnNavigationRight } from './tweaks/turn-navigation-right.ts'
 import { injectCodeBlockFlushTopStyles } from './tweaks/code-block-flush-top.ts'
+import { setupCollapseSentMessages } from './tweaks/collapse-sent-messages.ts'
 import { setupProjectRunningIndicator } from './tweaks/project-running-indicator.ts'
 import { setupLocateCurrentSession } from './tweaks/locate-current-session.ts'
 import { resetSidebarSessionCountLayout, setupSidebarSessionCount } from './tweaks/sidebar-session-count.ts'
@@ -81,6 +82,7 @@ const TWEAK_INJECTORS: Record<string, TweakInjector> = {
   'keep-turn-rail': () => injectKeepTurnRailStyles(),
   'turn-navigation-right': () => setupTurnNavigationRight(),
   'code-block-flush-top': () => injectCodeBlockFlushTopStyles(),
+  'collapse-sent-messages': setupCollapseSentMessages,
   'project-running-indicator': setupProjectRunningIndicator,
   // The locate scroll glides only while BOTH switches are on: the
   // expansion-animation switch belongs to the sidebar session-count section

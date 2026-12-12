@@ -73,6 +73,15 @@ export const TWEAKS: readonly TweakDescriptor[] = [
     descriptionKey: 'tweak.codeBlockFlushTop.description',
   },
   {
+    id: 'collapse-sent-messages',
+    settingKey: 'collapseSentMessages',
+    // On: the user asked for long sent messages to read collapsed by default;
+    // short messages are untouched and the switch restores the stock view.
+    defaultEnabled: true,
+    titleKey: 'tweak.collapseSentMessages.title',
+    descriptionKey: 'tweak.collapseSentMessages.description',
+  },
+  {
     id: 'project-running-indicator',
     settingKey: 'projectRunningIndicator',
     defaultEnabled: true,

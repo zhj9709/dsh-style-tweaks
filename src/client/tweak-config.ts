@@ -47,6 +47,8 @@ export const DEFAULT_KEEP_TURN_RAIL = false
 export const DEFAULT_TURN_NAVIGATION_RIGHT = false
 /** Default state of the code-block-flush-top tweak. */
 export const DEFAULT_CODE_BLOCK_FLUSH_TOP = true
+/** Default state of the collapse-sent-messages tweak (on: long sent messages fold). */
+export const DEFAULT_COLLAPSE_SENT_MESSAGES = true
 /** Default state of the project-running-indicator tweak. */
 export const DEFAULT_PROJECT_RUNNING_INDICATOR = true
 /** Default state of the locate-current-session tweak. */
@@ -234,6 +236,7 @@ export function resolveClientConfig(
     keepTurnRail: resolveFlag(value?.keepTurnRail, DEFAULT_KEEP_TURN_RAIL),
     turnNavigationRight: resolveFlag(value?.turnNavigationRight, DEFAULT_TURN_NAVIGATION_RIGHT),
     codeBlockFlushTop: resolveFlag(value?.codeBlockFlushTop, DEFAULT_CODE_BLOCK_FLUSH_TOP),
+    collapseSentMessages: resolveFlag(value?.collapseSentMessages, DEFAULT_COLLAPSE_SENT_MESSAGES),
     projectRunningIndicator: resolveFlag(value?.projectRunningIndicator, DEFAULT_PROJECT_RUNNING_INDICATOR),
     locateCurrentSession: resolveFlag(value?.locateCurrentSession, DEFAULT_LOCATE_CURRENT_SESSION),
     settingsNavScroll: resolveFlag(value?.settingsNavScroll, DEFAULT_SETTINGS_NAV_SCROLL),

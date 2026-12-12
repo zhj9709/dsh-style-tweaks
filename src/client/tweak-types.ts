@@ -27,6 +27,8 @@ export interface ResolvedStyleTweaksConfig {
   turnNavigationRight: boolean
   /** Whether the code-block-flush-top tweak is enabled. */
   codeBlockFlushTop: boolean
+  /** Whether long sent user messages are collapsed to a short preview. */
+  collapseSentMessages: boolean
   /** Whether the project-running-indicator tweak is enabled. */
   projectRunningIndicator: boolean
   /** Whether the locate-current-session tweak is enabled. */

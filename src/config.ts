@@ -202,6 +202,21 @@ export interface StyleTweaksConfig {
    */
   codeBlockFlushTop?: boolean
   /**
+   * Collapse a long user message after it has been sent. On (default): a
+   * message whose content is more than about ten lines at the current column
+   * width is drawn as an eight-line block whose last lines fade out, with a
+   * round chevron button near the bubble's bottom centre, fully inside it and
+   * over the fading preview; opening it restores the full message and flips
+   * the chevron upwards, and the same button folds it again. Short messages
+   * are left exactly as DSH draws them. Collapse is a
+   * presentation state only — the message in the session log, the copy
+   * action and the text the host sees are untouched. Each message keeps its
+   * own expanded/collapsed state for as long as its row stays mounted, and a
+   * remount starts collapsed again, which is what "default collapsed" means
+   * here. Off: every message is drawn in full, as shipped.
+   */
+  collapseSentMessages?: boolean
+  /**
    * Show the conversation title's animated running dot in the sidebar, so
    * work in flight stays visible: on the right side of every project
    * directory header row (visible even when its group is collapsed), and in
@@ -464,6 +479,12 @@ export const DEFAULT_KEEP_TURN_RAIL = false
 export const DEFAULT_TURN_NAVIGATION_RIGHT = false
 /** Default: every shipped tweak is on. */
 export const DEFAULT_CODE_BLOCK_FLUSH_TOP = true
+/**
+ * Default: on — a long sent message is what crowds the transcript, and the
+ * user asked for a collapsed reading by default; the switch is there for
+ * anyone who wants every message in full.
+ */
+export const DEFAULT_COLLAPSE_SENT_MESSAGES = true
 /** Default: every shipped tweak is on. */
 export const DEFAULT_PROJECT_RUNNING_INDICATOR = true
 /** Default: every shipped tweak is on. */
@@ -616,6 +637,7 @@ const FIELDS = {
   keepTurnRail: z.boolean().default(DEFAULT_KEEP_TURN_RAIL),
   turnNavigationRight: z.boolean().default(DEFAULT_TURN_NAVIGATION_RIGHT),
   codeBlockFlushTop: z.boolean().default(DEFAULT_CODE_BLOCK_FLUSH_TOP),
+  collapseSentMessages: z.boolean().default(DEFAULT_COLLAPSE_SENT_MESSAGES),
   projectRunningIndicator: z.boolean().default(DEFAULT_PROJECT_RUNNING_INDICATOR),
   locateCurrentSession: z.boolean().default(DEFAULT_LOCATE_CURRENT_SESSION),
   settingsNavScroll: z.boolean().default(DEFAULT_SETTINGS_NAV_SCROLL),
@@ -686,6 +708,8 @@ export interface ResolvedStyleTweaksConfig {
   turnNavigationRight: boolean
   /** Whether the code-block-flush-top tweak is enabled. */
   codeBlockFlushTop: boolean
+  /** Whether long sent user messages are collapsed to a short preview. */
+  collapseSentMessages: boolean
   /** Whether the project-running-indicator tweak is enabled. */
   projectRunningIndicator: boolean
   /** Whether the locate-current-session tweak is enabled. */
@@ -752,6 +776,7 @@ export function resolveConfig(config: StyleTweaksConfig = {}): ResolvedStyleTwea
     keepTurnRail: config.keepTurnRail ?? DEFAULT_KEEP_TURN_RAIL,
     turnNavigationRight: config.turnNavigationRight ?? DEFAULT_TURN_NAVIGATION_RIGHT,
     codeBlockFlushTop: config.codeBlockFlushTop ?? DEFAULT_CODE_BLOCK_FLUSH_TOP,
+    collapseSentMessages: config.collapseSentMessages ?? DEFAULT_COLLAPSE_SENT_MESSAGES,
     projectRunningIndicator: config.projectRunningIndicator ?? DEFAULT_PROJECT_RUNNING_INDICATOR,
     locateCurrentSession: config.locateCurrentSession ?? DEFAULT_LOCATE_CURRENT_SESSION,
     settingsNavScroll: config.settingsNavScroll ?? DEFAULT_SETTINGS_NAV_SCROLL,
