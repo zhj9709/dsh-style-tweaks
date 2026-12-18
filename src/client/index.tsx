@@ -24,7 +24,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { installConversationWidthStyles } from './conversation-width.ts'
 import { claimStyleNode, releaseStyleNode } from './style-node.ts'
-import { setupSettingsNavIcon } from './settings-nav-icon.ts'
+import { SettingsNavGlyph, installSettingsNavIconStyles, setupSettingsNavIcon } from './settings-nav-icon.ts'
 import { setupDesktopSettingsLauncher } from './tweaks/desktop-settings-launcher.ts'
 import { DEFAULT_USE_PLUGIN_WIDTH, DEFAULT_DESKTOP_SETTINGS_LAUNCHER, resolveDialogWidth, resolveSideMargin } from './tweak-config.ts'
 import { TWEAKS } from './tweaks/registry.ts'
@@ -196,17 +196,49 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'dsh-style-tweaks: locale')
   const t = ctx.locale.bind(NS)
 
-  // Permanent chrome for this plugin's OWN Settings entry — not a tweak, so
-  // it lives outside the TWEAKS loop and has no setting: DSH picks the rail
-  // glyph from a hard-coded table that special-cases only `models` /
-  // `agent-presets` / `plugins`, and the `settings.section` registration
-  // options carry no icon field, so every other section (this one included)
-  // is drawn with the same settings gear. The glyph is therefore swapped in
-  // the DOM for as long as the plugin is loaded; see `settings-nav-icon.ts`.
-  ctx.effect(
-    () => setupSettingsNavIcon(() => t('nav')),
-    'dsh-style-tweaks: settings nav icon',
-  )
+  // Permanent chrome for this plugin's OWN Settings entry: registered through
+  // the host's official `settings.section.icon` slot (0.2.2+) with the same
+  // id as the section itself. Older hosts without that slot get the DOM
+  // fallback, which retires itself if the slot declaration appears later.
+  ctx.effect(installSettingsNavIconStyles, 'dsh-style-tweaks: settings nav icon styles')
+  ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+    name: 'settings.section.icon',
+    id: NS,
+    order: 90,
+  }, SettingsNavGlyph))
+  ctx.effect(() => {
+    const slots = ctx.slots as unknown as {
+      spec?: (key: string) => unknown
+      subscribe?: (key: string, fn: () => void) => () => void
+      subscribeDeclaration?: (key: string, fn: () => void) => () => void
+    }
+    let fallback: (() => void) | undefined
+    const sync = (): void => {
+      const declared = typeof slots.spec === 'function' && slots.spec('settings.section.icon') !== undefined
+      if (declared) {
+        fallback?.()
+        fallback = undefined
+      } else if (fallback === undefined) {
+        fallback = setupSettingsNavIcon(() => t('nav'))
+      }
+    }
+    // `subscribeDeclaration` lives on SlotCore, not on the public SlotRegistry
+    // (0.3.0), so the fallback listens through the public `subscribe` channel
+    // too: a declaration changes the slot version and notifies subscribers.
+    const offDeclaration = typeof slots.subscribeDeclaration === 'function'
+      ? slots.subscribeDeclaration('settings.section.icon', sync)
+      : undefined
+    const offSubscribe = typeof slots.subscribe === 'function'
+      ? slots.subscribe('settings.section.icon', sync)
+      : undefined
+    sync()
+    return () => {
+      offDeclaration?.()
+      offSubscribe?.()
+      fallback?.()
+      fallback = undefined
+    }
+  }, 'dsh-style-tweaks: legacy settings nav icon fallback')
   const controller = new SettingsClient()
 
   // The external launcher is opt-in and runs in both renderers: Web and Desktop

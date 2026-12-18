@@ -163,8 +163,8 @@ type PillDialog = Pick<StatDialogSeat, 'open' | 'setOpen'>
 interface StatDialogSeat {
   open: boolean
   setOpen: (open: boolean) => void
-  rootRef: RefObject<HTMLSpanElement>
-  panelRef: RefObject<HTMLDivElement>
+  rootRef: RefObject<HTMLSpanElement | null>
+  panelRef: RefObject<HTMLDivElement | null>
   pos: CSSProperties | null
 }
 

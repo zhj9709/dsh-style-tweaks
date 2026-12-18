@@ -29,8 +29,10 @@
  * drag handle position and the panel's own `width` all stay in agreement
  * (the plugin never touches the grid template or the panel's inline style).
  * A manual drag, and every open/close after the write, is left exactly as
- * the host stored it. A reload clears both the store and the page-level
- * markers, so the percentage applies again.
+ * the host stored it. On hosts that persist the rightbar width across reloads
+ * (0.3.0+ `dsh.layout.widths`), a saved width is never overwritten; the
+ * percentage only fills an unset preference. On older hosts a reload clears
+ * both the store and the page-level markers, so the percentage applies again.
  *
  * ## Why wrap `openRightbar`
  *
@@ -114,6 +116,27 @@ const SEEDED_KEY = '__cst_rightbar_initial_width_seeded__'
 const DRAGGED_KEY = '__cst_rightbar_initial_width_dragged__'
 /** Page-level marker: a live drag probe currently holds the document listener. */
 const PROBE_KEY = '__cst_rightbar_initial_width_probe__'
+/** 0.3.0+ persists `{ sidebar, rightbar }` under this localStorage key. */
+const HOST_WIDTHS_STORAGE_KEY = 'dsh.layout.widths'
+
+/**
+ * Whether the host already holds a user-set rightbar width from an earlier
+ * session. 0.3.0's layout store restores that width from `dsh.layout.widths`
+ * and writes drags back to it, so the configured first-open percentage must
+ * only fill an UNSET preference and must not overwrite a restored width.
+ */
+function hostHasSavedRightbarWidth(): boolean {
+  try {
+    const raw = window.localStorage.getItem(HOST_WIDTHS_STORAGE_KEY)
+    if (raw === null) return false
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false
+    const rightbar = (parsed as { rightbar?: unknown }).rightbar
+    return typeof rightbar === 'number' && Number.isFinite(rightbar)
+  } catch {
+    return false
+  }
+}
 
 /** The piece of `ctx.layout`'s controller this tweak needs. */
 interface LayoutControllerLike {
@@ -269,6 +292,10 @@ export function installRightbarInitialWidth(ctx: ClientContext, percent: number)
   if (panels === undefined) return noop
 
   const clamped = resolveRightbarPercent(percent)
+
+  // 0.3.0+ restores a saved rightbar width across reloads. Respect it: the
+  // percentage only supplies the opening width when the host has none saved.
+  if (hostHasSavedRightbarWidth()) return noop
 
   // The user's own drag outranks the configured percentage for this page load.
   // Every exit below hands the probe back: a mount that does no work must not

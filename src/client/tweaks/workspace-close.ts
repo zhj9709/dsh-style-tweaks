@@ -27,6 +27,8 @@
  *     wrapper that swallowed the subscription would break host navigation.
  *     We merely also record the listener so a closed-set change can force a
  *     re-read.
+ *   - The menu entry is registered through `ctx.contextMenus.register` on
+ *     0.2.2+ hosts; older hosts fall back to a DOM-injected entry.
  *   - `create` is wrapped so re-adding a closed Workspace's folder restores
  *     it. The Host resolves by canonical path and returns the same id; that
  *     id must leave the closed set SYNCHRONOUSLY, because `WorkspacePicker`
@@ -54,8 +56,29 @@ import { createElement, Fragment, useSyncExternalStore } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Button, IconCloseOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { touchesScope } from '../mutation-scope.ts'
 import { resolveClosedWorkspaces } from '../tweak-config.ts'
+
+/** Structural face of the host's `ctx.contextMenus` service (0.2.2+). */
+interface WorkspaceContextMenusLike {
+  register(input: {
+    id: string
+    target: 'workspace'
+    order: number
+    resolve(target: { workspaceId: string; path: string; displayTitle: string }): readonly {
+      id: string
+      label: string
+      icon?: { key: string }
+      run?: () => void | Promise<void>
+    }[]
+  }): () => void
+}
+
+/** Context-menu contribution id and its keyed glyph. */
+const CONTEXT_MENU_ID = 'style-tweaks.workspaceClose'
+const CONTEXT_MENU_ICON_KEY = 'style-tweaks.workspaceClose'
 
 /** One Workspace row, as far as this tweak reads it. */
 interface WorkspaceRowLike {
@@ -185,10 +208,8 @@ const MENU_SELECTOR = '[role="menu"]'
 const MENU_ITEM_SELECTOR = 'button[role="menuitem"]'
 /** The destructive entry, matched by copy in either locale. */
 const DELETE_ITEM_PATTERN = /删除|delete/i
-/** React keys its internal fiber on the DOM node with this prefix. */
-const FIBER_KEY_PREFIX = '__reactFiber$'
-/** Cap the upward walk; the row component sits a handful of levels above the row. */
-const FIBER_WALK_LIMIT = 32
+/** Sidebar row key prefix carrying the workspace id. */
+const WORKSPACE_ROW_KEY_PREFIX = 'workspace:'
 /** HMR guard: survives module reloads so a re-mount tears down the stale instance. */
 const GLOBAL_KEY = '__cst_workspace_close_cleanup__'
 /** Marks a menu as already carrying our injected entry. */
@@ -196,45 +217,16 @@ const MENU_INJECTED_ATTR = 'data-cst-workspace-close'
 /** Viewport gap the host's portal placement keeps on every side (`Menu`'s `MARGIN`). */
 const MENU_VIEWPORT_MARGIN = 12
 
-/** Minimal shape of React's internal fiber node, for the props walk only. */
-interface FiberLike {
-  readonly memoizedProps?: unknown
-  readonly return?: FiberLike | null | undefined
-}
-
-/** The only props field the walk reads: `ProjectRowItem` memoizes `props.group.key`. */
-interface FiberProps {
-  readonly group?: { readonly key?: unknown } | null | undefined
-}
-
-/** Row element → its (stable) React fiber key. Cached because `Object.keys` allocates. */
-const fiberKeys = new WeakMap<Element, string>()
-
-/** Root fiber of one row, or `undefined` when React did not attach one. */
-function rootFiberOf(row: Element): FiberLike | undefined {
-  let key = fiberKeys.get(row)
-  if (key === undefined) {
-    key = Object.keys(row).find(candidate => candidate.startsWith(FIBER_KEY_PREFIX))
-    if (key === undefined) return undefined
-    fiberKeys.set(row, key)
-  }
-  return (row as unknown as Record<string, FiberLike | undefined>)[key]
-}
-
 /**
- * Workspace id behind one header row: `props.group.key` is the `WorkspaceId`
- * or `UNGROUPED_KEY` (`''`, which must NOT be closable). A renamed component,
- * a recycled row, or a build without a fiber simply yields `undefined` and
- * the row is left alone.
+ * Workspace id behind one header row, from
+ * `data-row-key="workspace:<key>"` (`''` is the Ungrouped bucket, which must
+ * NOT be closable).
  */
 function workspaceIdOfRow(row: Element): string | undefined {
-  let fiber = rootFiberOf(row)
-  for (let depth = 0; fiber != null && depth < FIBER_WALK_LIMIT; depth++) {
-    const key = ((fiber.memoizedProps ?? {}) as FiberProps).group?.key
-    if (typeof key === 'string') return key === '' ? undefined : key
-    fiber = fiber.return ?? undefined
-  }
-  return undefined
+  const rowKey = row.getAttribute('data-row-key')
+  if (rowKey === null || !rowKey.startsWith(WORKSPACE_ROW_KEY_PREFIX)) return undefined
+  const id = rowKey.slice(WORKSPACE_ROW_KEY_PREFIX.length)
+  return id === '' ? undefined : id
 }
 
 /**
@@ -338,6 +330,11 @@ function CloseDialog({ store, t }: { store: CloseDialogStore, t: Translate }) {
     },
     createElement('div', null, body),
   )
+}
+
+/** Keyed glyph for the Workspace context menu contribution. */
+function CloseMenuIcon(): ReturnType<typeof createElement> {
+  return createElement(IconCloseOutlineRegular)
 }
 
 /** One injected menu entry plus the React root holding its glyph. */
@@ -748,6 +745,55 @@ export function setupWorkspaceClose(
   const dialogRoot: Root = createRoot(dialogHost)
   dialogRoot.render(createElement(CloseDialog, { store: dialogStore, t }))
 
+  const openCloseDialog = (workspaceId: string, title: string): void => {
+    dialogStore.ask({ workspaceId, title }, () => closeWorkspace(workspaceId))
+  }
+
+  const contextMenus = ((): WorkspaceContextMenusLike | undefined => {
+    try {
+      const raw = (ctx as unknown as { get(name: string): unknown }).get('contextMenus') as Partial<WorkspaceContextMenusLike> | undefined
+      if (raw !== null && typeof raw === 'object' && typeof raw.register === 'function') {
+        return raw as WorkspaceContextMenusLike
+      }
+    } catch { /* service absent */ }
+    return undefined
+  })()
+
+  let disposeMenu: (() => void) | undefined
+  let disposeMenuIcon: (() => void) | undefined
+  if (contextMenus !== undefined) {
+    try {
+      disposeMenu = contextMenus.register({
+        id: CONTEXT_MENU_ID,
+        target: 'workspace',
+        order: 280,
+        resolve: ({ workspaceId }) => closedSet.has(workspaceId)
+          ? []
+          : [{
+              id: 'close',
+              label: t(COPY_KEYS.menu),
+              icon: { key: CONTEXT_MENU_ICON_KEY },
+              run: () => { openCloseDialog(workspaceId, titleOf(workspaceId)) },
+            }],
+      })
+    } catch (error) {
+      console.warn('[dsh-style-tweaks] registering the workspace menu action failed:', error)
+    }
+    if (disposeMenu !== undefined) {
+      try {
+        disposeMenuIcon = ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
+          name: 'contextMenu.icon',
+          key: CONTEXT_MENU_ICON_KEY,
+        }, CloseMenuIcon))
+      } catch { disposeMenuIcon = undefined }
+    }
+  }
+
+  /**
+   * Legacy path for hosts without `ctx.contextMenus` (pre-0.2.2): inject a
+   * cloned entry before the destructive item through a DOM observer.
+   */
+  const installDomMenus = (): (() => void) => {
   /** The row whose menu button was last pressed — fallback when no row is marked open. */
   let lastRow: Element | null = null
   const onPointerDown = (event: Event): void => {
@@ -796,7 +842,7 @@ export function setupWorkspaceClose(
       // measured: it closed the Settings dialog sitting behind the menu.
       // (`closeOnPointerLeave` stays the backstop when the anchor is gone.)
       row?.querySelector<HTMLButtonElement>('button')?.click()
-      dialogStore.ask({ workspaceId, title: titleOf(workspaceId) }, () => closeWorkspace(workspaceId))
+      openCloseDialog(workspaceId, titleOf(workspaceId))
     })
     deleteItem.parentElement?.insertBefore(entry, deleteItem)
     // Render the glyph only now that the entry is in the document: the icon
@@ -850,6 +896,21 @@ export function setupWorkspaceClose(
   })
   observer.observe(document.body, { childList: true, subtree: true })
   syncMenus()
+  return () => {
+    observer.disconnect()
+    document.removeEventListener('pointerdown', onPointerDown, true)
+    for (const item of injected) {
+      item.iconRoot?.unmount()
+      item.entry.remove()
+    }
+    injected.clear()
+  }
+  }
+
+  const disposeDomMenus = contextMenus === undefined || disposeMenu === undefined
+    ? installDomMenus()
+    : undefined
+
   // Startup pass: an id whose Workspace was deleted while the tweak was off
   // must not linger (the prune itself waits for a settled, non-empty list).
   schedulePrune()
@@ -863,15 +924,11 @@ export function setupWorkspaceClose(
     // the poke below must reflect — and with an empty set the wrapper
     // already returns the raw snapshot object, so no poke is needed.
     const filtering = closedSet.size > 0
-    observer.disconnect()
-    document.removeEventListener('pointerdown', onPointerDown, true)
+    disposeDomMenus?.()
+    disposeMenu?.()
+    disposeMenuIcon?.()
     unsubscribeSettings()
     unsubscribeHost()
-    for (const item of injected) {
-      item.iconRoot?.unmount()
-      item.entry.remove()
-    }
-    injected.clear()
     dialogRoot.unmount()
     dialogHost.remove()
     if (entriesProvider === provider) entriesProvider = undefined

@@ -63,9 +63,9 @@ export interface StatPanelPlacementOptions {
   /** Whether the panel is mounted; a closed panel has no placement. */
   readonly open: boolean
   /** The trigger the panel is anchored to. */
-  readonly anchorRef: RefObject<HTMLElement>
+  readonly anchorRef: RefObject<HTMLElement | null>
   /** The portaled panel being placed. */
-  readonly panelRef: RefObject<HTMLElement>
+  readonly panelRef: RefObject<HTMLElement | null>
   /** Viewport margin kept on every side. */
   readonly margin?: number
   /** Distance between the trigger and the panel. */

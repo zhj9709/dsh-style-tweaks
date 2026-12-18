@@ -192,10 +192,25 @@ function splitAuthority(authority: string): { hostname: string; port: string } |
   return { hostname, port }
 }
 
+/** Admitted or rejected outcome of the host Connection service's `admit`. */
+type ConnectionAdmissionResult =
+  | { readonly peer: unknown }
+  | { readonly rejection: 401 | 403 | 503 }
+
 /** The slice of the host's Connection service this route needs. */
 interface ConnectionAdmission {
-  /** 401/403 when the request must be refused; undefined when it may proceed. */
-  requestRejection(request: { headers: IncomingMessage['headers'] }): number | undefined
+  /**
+   * Current host API: applies the deployment Host/Origin fence and verifies
+   * the carrier credential through the registered providers.
+   */
+  admit?(request: {
+    headers: IncomingMessage['headers']
+    method?: string | undefined
+    url?: string | undefined
+    socket?: { readonly destroyed: boolean } | undefined
+  }): ConnectionAdmissionResult
+  /** Pre-0.2 legacy API, kept only as a structural fallback. */
+  requestRejection?(request: { headers: IncomingMessage['headers'] }): number | undefined
 }
 
 /** One way this route can refuse a request, in its own error shape. */
@@ -210,9 +225,9 @@ interface Refusal {
  *
  * Desktop serves its renderer from `file://` and carries fetch over IPC, so the
  * request carries no page origin the host fence could compare it against
- * (`Origin: null`). That shape is the one thing `requestRejection` cannot
- * express — its `Origin` parse fails and answers 403 — so this route keeps a
- * predicate of its own for it. Everything else is delegated.
+ * (`Origin: null`). That shape is the one thing the host `admit()` fence
+ * cannot express — its `Origin` parse fails and answers 403 — so this route
+ * keeps a predicate of its own for it. Everything else is delegated.
  *
  * The marker header is non-simple: a plain web page cannot add it to a
  * cross-origin request without a CORS preflight, which this route does not
@@ -240,7 +255,7 @@ function isDesktopCarrier(req: IncomingMessage, requireMarker: boolean): boolean
  * `Origin: http://evil.example` and `Host: evil.example`, so the equality holds
  * and the browser also reports `Sec-Fetch-Site: same-origin`. The Host itself
  * is the one header rebinding cannot forge, and only the host's own fence
- * (`requestRejection`) knows which non-loopback authorities this deployment
+ * (`admit()`) knows which non-loopback authorities this deployment
  * legitimately serves.
  * @param req - Incoming request.
  */
@@ -287,7 +302,8 @@ function sameOriginRequest(req: IncomingMessage): boolean {
  */
 function connectionOf(ctx: Context): ConnectionAdmission | undefined {
   const service = ctx.reflect.get('connection', false) as ConnectionAdmission | undefined
-  return typeof service?.requestRejection === 'function' ? service : undefined
+  const usable = typeof service?.admit === 'function' || typeof service?.requestRejection === 'function'
+  return usable ? service : undefined
 }
 
 /**
@@ -316,13 +332,35 @@ export function refuseRequest(
 ): Refusal | undefined {
   if (isDesktopCarrier(req, req.method === 'POST')) return undefined
   if (connection !== undefined) {
-    const rejection = connection.requestRejection(req)
+    let rejection: number | undefined
+    if (typeof connection.admit === 'function') {
+      try {
+        const admission = connection.admit({
+          headers: req.headers,
+          method: req.method,
+          url: req.url,
+          socket: req.socket,
+        })
+        rejection = 'rejection' in admission ? admission.rejection : undefined
+      } catch {
+        rejection = 503
+      }
+    } else if (typeof connection.requestRejection === 'function') {
+      rejection = connection.requestRejection(req)
+    }
     if (rejection === undefined) return undefined
     if (rejection === 401) {
       return {
         status: 401,
         code: 'authentication-required',
         message: 'Reopen the URL printed by dsh web to authenticate this browser',
+      }
+    }
+    if (rejection === 503) {
+      return {
+        status: 503,
+        code: 'authentication-unavailable',
+        message: 'Authentication is temporarily unavailable; retry the request',
       }
     }
     return {
@@ -732,11 +770,18 @@ export function installStyleTweaksWeb(ctx: Context, backend: StyleTweaksWebBacke
       return webCtx.webServer.register({
         kind: 'exact',
         path: SETTINGS_ROUTE,
-        handler: (req, res) => {
-          const refusal = refuseRequest(connection, trustedHosts, req)
-          if (refusal !== undefined) {
-            requestError(res, refusal.status, refusal.code, refusal.message)
-            return
+        handler: (req, res, peer) => {
+          // 0.2.2+ WebServer runs its `webserver/authorize` listeners before
+          // the handler and passes the admitted Peer. When that happened, the
+          // host has already applied the Host/Origin fence and authentication;
+          // do not run them a second time. The route's own gate remains for
+          // direct calls and hosts that do not pass a Peer.
+          if (peer === undefined) {
+            const refusal = refuseRequest(connection, trustedHosts, req)
+            if (refusal !== undefined) {
+              requestError(res, refusal.status, refusal.code, refusal.message)
+              return
+            }
           }
           return backend.handle(req, res)
         },

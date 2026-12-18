@@ -272,8 +272,22 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { touchesScope } from '../mutation-scope.ts'
 import { claimStyleNode, releaseStyleNode } from '../style-node.ts'
 
-/** The plugin manager's scrollport. Host-authored attribute, not a hashed class. */
-const PANEL_SELECTOR = '[data-plugin-panel]'
+/** The plugin manager's scrollport. Host-authored attribute, not a hashed class.
+ *
+ * 0.2.3 already put `data-plugin-body` on the scrollport (`.pageBody` owns
+ * `overflow-y: auto`) while the outer `data-plugin-panel` section is only a
+ * flex column. Hosts that predate that split scrolled the section itself, so a
+ * missing body falls back to the section.
+ */
+const PANEL_SELECTOR = '[data-plugin-body]'
+const LEGACY_PANEL_SELECTOR = '[data-plugin-panel]'
+const PANEL_WATCH_SELECTOR = `${PANEL_SELECTOR},${LEGACY_PANEL_SELECTOR}`
+
+/** Resolve whichever element is currently the plugin manager's scrollport. */
+function findPanel(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(PANEL_SELECTOR)
+    ?? document.querySelector<HTMLElement>(LEGACY_PANEL_SELECTOR)
+}
 
 /**
  * The list view's header. The only view with no host-authored identity
@@ -285,7 +299,7 @@ const PANEL_SELECTOR = '[data-plugin-panel]'
  * thing that can match. A second class guess in this file would not inherit
  * that protection.
  */
-const LIST_HEAD_SELECTOR = ':scope > [class*="_pageHead"]'
+const LIST_HEAD_SELECTOR = ':scope > [data-plugin-bar], :scope > [class*="_pageHead"]'
 
 /**
  * The detail views' identity attributes, in the order they are read. Each one
@@ -413,6 +427,7 @@ const PLUGIN_PANEL_SCROLL_CSS = `
  *
  * So the panel keeps overflow-anchor off, and the position it lands on is the
  * position it stays on. */
+[data-plugin-body],
 [data-plugin-panel] {
   overflow-anchor: none;
 }
@@ -883,7 +898,7 @@ export function setupPluginPanelScroll(_ctx: ClientContext): () => void {
   }
 
   const scan = (): void => {
-    const found = document.querySelector<HTMLElement>(PANEL_SELECTOR)
+    const found = findPanel()
     if (found === panel) return
     if (found === null) {
       detach()
@@ -906,7 +921,7 @@ export function setupPluginPanelScroll(_ctx: ClientContext): () => void {
     // The panel is the only thing `scan` reads. Without the gate a streaming
     // answer would schedule a frame — and a document-wide query — for a
     // mutation in the transcript.
-    if (!touchesScope(records, PANEL_SELECTOR)) return
+    if (!touchesScope(records, PANEL_WATCH_SELECTOR)) return
     // While nothing is attached — or the element that was attached has left the
     // document — scan in this callback rather than on a frame. The deferral is a
     // coalescing device for a panel that is already tracked, and it must not be

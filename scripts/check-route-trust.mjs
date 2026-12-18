@@ -2,7 +2,7 @@
  * dsh-style-tweaks — request-trust check for the Settings route.
  *
  * The plugin's route (`/_dsh/style-tweaks/settings`) delegates admission to the
- * host's own browser fence (`ctx.connection.requestRejection`) and keeps a
+ * host's own browser fence (`ctx.connection.admit`) and keeps a
  * Desktop carrier bypass of its own; see `refuseRequest` in `src/web.ts`. This
  * script fires the requests that fence is supposed to refuse, straight at a
  * running `dsh web`, and reports what each one came back with.
@@ -125,7 +125,7 @@ function readJson(text) {
  * Which fence, if any, stopped the request.
  *
  * Admission is the only thing that answers 401/403 — the host's own fence
- * (`ctx.connection.requestRejection`, which the webserver layer surfaces as a
+ * (`ctx.connection.admit`, which the webserver layer surfaces as a
  * bare `forbidden`) and the route's own `refuseRequest` (a JSON error body).
  * Both mean the request never reached the settings handler, which is exactly
  * the property under test. A 4xx from the handler itself — 400 on a bad body,

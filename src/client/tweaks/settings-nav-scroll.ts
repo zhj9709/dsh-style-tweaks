@@ -186,14 +186,18 @@ const SHOW_CLASS = 'cst-nav-scroll-show'
 /** Overlay-bar idle delay: fade out this long after the last scroll event. */
 const HIDE_DELAY_MS = 800
 
-const SETTINGS_NAV_SCROLL_CSS = `
-/* Settings dialog left nav list: become the scroll container once the
- * section entries outgrow the fixed-height panel, with the bar parked in
- * the rail's right padding gutter — 8px gap + 4px strip = the full 12px
- * padding (see the module doc for the full derivation — panel
- * overflow:hidden clips the overflow today, and .options only gave the
- * RIGHT column a scroll treatment). */
-${NAV_LIST_SELECTOR} {
+/**
+ * The rail rules only apply where the host itself draws a VERTICAL rail:
+ * - at >= 768px (all platforms);
+ * - below 768px on Windows custom titlebars and macOS titlebars, where the
+ *   host's narrow-screen media query is excluded by
+ *   `html:not([data-windows-titlebar]):not([data-platform='darwin'])`.
+ * On other narrow viewports the host switches to a horizontal strip with its
+ * own single-row layout, and this tweak must not override that layout.
+ */
+function railRules(scope: string): string {
+  return `
+${scope} {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -202,30 +206,37 @@ ${NAV_LIST_SELECTOR} {
   margin-inline-end: -12px;
 }
 
-/* Pin the cells to DSH's stock width (188 nav − 2×12 padding): the parked
- * margin widens the list's content box whenever the bar is absent, and
- * without the cap the hover highlight would paint 6px wider than stock in
- * that state. With the cap the cells stay stock-width in every state. */
-${NAV_LIST_SELECTOR} > [class*="_navCell"] {
+/* Pin the cells to DSH's stock width so the parked gutter never widens the
+ * hover highlight when the scrollbar itself is absent. */
+${scope} > [class*="_navCell"] {
   max-width: 164px;
 }
 
-/* Thin bar: 4px vs DSH's global 8px skin. Idle thumb is blanked; the
- * scroll driver below adds ${SHOW_CLASS} to reveal it with DSH's own l2
- * token colours while the list is actually scrolling. */
-${NAV_LIST_SELECTOR}::-webkit-scrollbar {
+/* Thin bar: 4px vs DSH's global 8px skin. Idle thumb is blanked; the scroll
+ * driver below adds ${SHOW_CLASS} to reveal it with DSH's own l2 colours. */
+${scope}::-webkit-scrollbar {
   width: 4px;
 }
-${NAV_LIST_SELECTOR}::-webkit-scrollbar-thumb {
+${scope}::-webkit-scrollbar-thumb {
   background: transparent;
   transition: background-color .15s ease;
 }
-${NAV_LIST_SELECTOR}.${SHOW_CLASS}::-webkit-scrollbar-thumb {
+${scope}.${SHOW_CLASS}::-webkit-scrollbar-thumb {
   background: var(--dsh-scrollbar-thumb);
 }
-${NAV_LIST_SELECTOR}.${SHOW_CLASS}::-webkit-scrollbar-thumb:hover {
+${scope}.${SHOW_CLASS}::-webkit-scrollbar-thumb:hover {
   background: var(--dsh-scrollbar-thumb-hover);
 }
+`
+}
+
+const DESKTOP_RAIL_SCOPE = `:is(html[data-windows-titlebar], html[data-platform='darwin']) ${NAV_LIST_SELECTOR}`
+
+const SETTINGS_NAV_SCROLL_CSS = `
+@media (min-width: 768px) {
+${railRules(NAV_LIST_SELECTOR)}
+}
+${railRules(DESKTOP_RAIL_SCOPE)}
 `
 
 export const SETTINGS_NAV_SCROLL_CSS_ID = 'cst-settings-nav-scroll'

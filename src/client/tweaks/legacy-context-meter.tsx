@@ -127,9 +127,10 @@ function formatTokens(value: number, t: MeterTranslate): string {
 /**
  * Detect the dock generation from the cell's own position: walk up past the
  * slot machinery's `display: contents` anchor to the trailing row, reach the
- * composer card through it, and look for a `div` child of the InputBar root
- * whose hashed class carries the `_dock` local name — the alpha.2+ dock
- * wrapper. False on earlier hosts, whose InputBar renders no dock at all.
+ * composer card through it, and look for the InputBar root's `[data-composer-dock]`
+ * child (the alpha.2+ dock wrapper; older hosts had only the `_dock` class
+ * fragment, kept as a fallback). False on earlier hosts, whose InputBar
+ * renders no dock at all.
  *
  * The class test is a fragment match rather than a strict suffix (a host
  * build that joins another class onto the wrapper keeps working), and it is
@@ -148,7 +149,9 @@ function probeDockGeneration(el: HTMLElement | null): boolean {
   const root = card?.parentElement
   if (root === null || root === undefined) return false
   for (const child of root.children) {
-    if (child.tagName === 'DIV' && typeof child.className === 'string' && child.className.includes('_dock')) {
+    if (child.tagName === 'DIV'
+      && (child.hasAttribute('data-composer-dock')
+        || (typeof child.className === 'string' && child.className.includes('_dock')))) {
       return true
     }
   }
@@ -335,8 +338,11 @@ const METER_CSS = `
 .cst-ctxm-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 0}
 .cst-ctxm-row dt{color:var(--dsw-alias-label-secondary)}
 .cst-ctxm-row dd{margin:0;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary)}
+[data-composer-dock] > span:has(> button > svg[viewBox="0 0 14 14"] > circle),
 [class*="_dock"] > span:has(> button > svg[viewBox="0 0 14 14"] > circle){visibility:hidden;width:0;margin-left:-12px}
+div:has(> div[data-composer-dock]) [class*="_trailing"] span:has(> button > svg[viewBox="0 0 14 14"] > circle),
 div:has(> div[class*="_dock"]) [class*="_trailing"] span:has(> button > svg[viewBox="0 0 14 14"] > circle){order:1}
+div:has(> div[data-composer-dock]) [class*="_trailing"] > button[class*="_primary"],
 div:has(> div[class*="_dock"]) [class*="_trailing"] > button[class*="_primary"]{order:2}
 `
 

@@ -26,25 +26,24 @@
  *     `search.sessions.aria`) only as a fallback for a build that renames
  *     the fragment.
  *   • Breadcrumb: the same order (`crumbs` fragment; label fallback from
- *     `conversation` ns, key `session.hierarchy`). It is both where the
- *     title fallback is read and the entry point for the id walk below.
- *   • Current session id: the `sessionId` prop the conversation header
- *     memoizes, read off the fiber chain starting at that breadcrumb nav
- *     (see `headerSessionId`).
+ *     `conversation` ns, key `session.hierarchy`). It is where the title
+ *     fallback is read.
+ *   • Current session id: `data-conversation-session` on the conversation
+ *     content root (see `headerSessionId`).
  *   • Selected session row: `[role="treeitem"][aria-selected="true"]`
  *     (ARIA `aria-selected` is part of the WAI-ARIA tree pattern, DSH
  *     uses it to mark the active row.)
- *   • Session rows: `props.node.id`, which their `SessionNodeItem` memoizes —
- *     the same identity the header carries, so a row is matched by id rather
- *     than by whatever label it renders.
+ *   • Session rows: `data-row-key="session:<id>"`, the same identity the
+ *     header carries, so a row is matched by id rather than by whatever
+ *     label it renders.
  *   • Workspace group container: closest element whose class attribute
  *     contains the substring `groupSection` (a semantic fragment DSH
  *     keeps even when its hashed prefix changes).
  *   • Workspace header row: `[role="treeitem"][aria-expanded]` inside the
- *     same group container, identified by the `WorkspaceId` its
- *     `ProjectRowItem` memoizes (`props.group.key`, read off the fiber
- *     chain) — never by its visible label, which two Workspaces may share
- *     when their directories are both named e.g. `pi-web`.
+ *     same group container, identified by its
+ *     `data-row-key="workspace:<key>"` — never by its visible label, which
+ *     two Workspaces may share when their directories are both named e.g.
+ *     `pi-web`.
  *   • Search **slot**: `div[class*="searchSlot"]`, the button's only legal
  *     home. Required, not inferred — see {@link SEARCH_SLOT_SELECTOR} for
  *     why the collapsed rail's own search button must be refused.
@@ -367,28 +366,19 @@ function breadcrumbNav(): HTMLElement | null {
 }
 
 /**
- * The id of the conversation on screen, read from the conversation header's
- * own `sessionId` prop. Every header component between the breadcrumb nav and
- * the app frame memoizes it (`ConversationSessionHeader`, `ConversationHeader`,
- * `ConversationRoot`), so the nearest one walking up belongs to the session
- * whose header this is — the same identity the sidebar row carries as
- * `props.node.id`, which is what lets a row be found by id.
+ * The id of the conversation on screen, read from the `data-conversation-session`
+ * attribute on the conversation content root. It is the same identity the
+ * sidebar row carries as `data-row-key="session:<id>"`, which is what lets a
+ * row be found by id.
  *
- * This is the anchor that replaced reading the title: a crumb is a *label*
- * (two sessions may share one, and a session with no recorded ancestry is
- * painted as its raw id instead of a title), while the id is what the sidebar
- * and the session store both key on.
- *
- * Undefined when no session is open (no header) or the props are unavailable;
- * {@link currentSessionId} then falls back to the title.
+ * Undefined when no session is open; {@link currentSessionId} then falls back
+ * to the title.
  */
 function headerSessionId(): string | undefined {
-  const nav = breadcrumbNav()
-  if (nav === null) return undefined
-  return readUpFiberChain(nav, (props) => {
-    const id = props.sessionId
-    return typeof id === 'string' ? id : undefined
-  })
+  const content = document.querySelector<HTMLElement>('[data-conversation-content][data-conversation-session]')
+    ?? document.querySelector<HTMLElement>('[data-conversation-session]')
+  const id = content?.getAttribute('data-conversation-session')
+  return id !== undefined && id !== null && id.length > 0 ? id : undefined
 }
 
 /**
@@ -428,7 +418,7 @@ const SESSION_ROW_SELECTOR = '[role="treeitem"]:not([aria-expanded])'
  * so a DSH build that renames them breaks both together rather than silently
  * freezing the gate.
  */
-const OBSERVED_SCOPE = `[role="treeitem"],${SEARCH_BUTTON_SELECTOR},${BREADCRUMB_NAV_SELECTOR},button.cst-locate-btn`
+const OBSERVED_SCOPE = `[role="treeitem"],${SEARCH_BUTTON_SELECTOR},${BREADCRUMB_NAV_SELECTOR},[data-conversation-session],button.cst-locate-btn`
 
 /**
  * Find the sidebar treeitem rendering the given session inside one group,
@@ -510,82 +500,33 @@ function workspaceOf(sessionId: string, workspaceList: WorkspaceListShape | unde
   return null
 }
 
-/** Minimal shape of React's internal fiber node, for the props walks only. */
-interface FiberLike {
-  readonly memoizedProps?: unknown
-  readonly return?: FiberLike | null | undefined
-}
-
-/** Component props, as far as the two identity walks below need them. */
-interface FiberProps {
-  readonly sessionId?: unknown
-  readonly node?: { readonly id?: unknown } | null
-  readonly group?: { readonly key?: unknown } | null
-}
-
-/** React keys its internal fiber on the DOM node with this prefix. */
-const FIBER_KEY_PREFIX = '__reactFiber$'
-/** Cap the upward walk; every component read here sits a handful of levels above its DOM node. */
-const FIBER_WALK_LIMIT = 32
-/** Node element → its (stable) React fiber key. Cached because `Object.keys` allocates. */
-const fiberKeys = new WeakMap<Element, string>()
-
-/** Root fiber of one element, or undefined when React did not attach one. */
-function rootFiberOf(el: Element): FiberLike | undefined {
-  let key = fiberKeys.get(el)
-  if (key === undefined) {
-    key = Object.keys(el).find(candidate => candidate.startsWith(FIBER_KEY_PREFIX))
-    if (key === undefined) return undefined
-    fiberKeys.set(el, key)
-  }
-  return (el as unknown as Record<string, FiberLike | undefined>)[key]
-}
+const SESSION_ROW_KEY_PREFIX = 'session:'
+const WORKSPACE_ROW_KEY_PREFIX = 'workspace:'
 
 /**
- * Walk up from an element to the nearest fiber whose props satisfy `read`.
- * Deliberately forgiving, the same way `project-running-indicator.ts` reads
- * rows: a missing fiber, a renamed component or a recycled node all read as
- * `undefined`, and the caller then finds nothing rather than the wrong thing.
- */
-function readUpFiberChain<T>(el: Element, read: (props: FiberProps) => T | undefined): T | undefined {
-  let fiber = rootFiberOf(el)
-  for (let depth = 0; fiber != null && depth < FIBER_WALK_LIMIT; depth++) {
-    const value = read((fiber.memoizedProps ?? {}) as FiberProps)
-    if (value !== undefined) return value
-    fiber = fiber.return ?? undefined
-  }
-  return undefined
-}
-
-/**
- * The session id behind one sidebar session row: `SessionNodeItem` memoizes
- * `props.node.id`. Undefined for a project header row, which memoizes
- * `props.group.key` instead — the two walks never read each other's rows.
+ * The session id behind one sidebar session row, from the host's stable
+ * `data-row-key="session:<id>"` attribute.
  */
 function sessionIdOfRow(row: Element): string | undefined {
-  return readUpFiberChain(row, (props) => {
-    const id = props.node?.id
-    return typeof id === 'string' ? id : undefined
-  })
+  const raw = row.getAttribute('data-row-key')
+  if (raw === null || !raw.startsWith(SESSION_ROW_KEY_PREFIX)) return undefined
+  const id = raw.slice(SESSION_ROW_KEY_PREFIX.length)
+  return id === '' ? undefined : id
 }
 
 /**
- * Group key behind one project header row: `ProjectRowItem` memoizes
- * `props.group.key`, which is the `WorkspaceId` (or `''` for the Ungrouped
- * bucket; `''` is a value, not a miss, hence the string test). Read for the
- * same reason {@link sessionIdOfRow} exists: the rendered label is not a
- * usable identity — two Workspaces may share one.
+ * Group key behind one project header row, from
+ * `data-row-key="workspace:<key>"` (`''` is the Ungrouped bucket).
  */
 function groupKeyOfRow(row: Element): string | undefined {
-  return readUpFiberChain(row, (props) => {
-    const key = props.group?.key
-    return typeof key === 'string' ? key : undefined
-  })
+  const raw = row.getAttribute('data-row-key')
+  if (raw === null || !raw.startsWith(WORKSPACE_ROW_KEY_PREFIX)) return undefined
+  return raw.slice(WORKSPACE_ROW_KEY_PREFIX.length)
 }
 
 /**
  * Find the sidebar projectRow carrying the given workspace id, plus its
- * enclosing groupSection. The id comes off the row's own fiber props, so a
+ * enclosing groupSection. The id comes off the row's `data-row-key`, so a
  * row is only ever returned when it belongs to exactly the requested
  * workspace — unlike a text comparison, which cannot tell two same-named
  * Workspaces apart.
@@ -1250,7 +1191,7 @@ export function setupLocateCurrentSession(ctx: ClientContext, animateScroll: boo
     if (!touchesScope(records, OBSERVED_SCOPE)) return
     schedule()
   })
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-expanded'] })
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-expanded', 'data-row-key', 'data-conversation-session'] })
 
   const cleanup = (): void => {
     if (disposed) return

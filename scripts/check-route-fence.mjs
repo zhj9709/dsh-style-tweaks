@@ -5,7 +5,7 @@
  * it can only run after a restart. This one covers the same ground against the
  * build under test directly: it serves the route that `lib/web.js` registers
  * from a throwaway `http.Server`, and it borrows the host's REAL admission
- * method (`HostConnectionService.prototype.requestRejection`) rather than a
+ * method (`HostConnectionService.prototype.admit`) rather than a
  * transcription of it, so a drift in the host fence cannot hide behind a stale
  * copy here.
  *
@@ -83,19 +83,24 @@ async function staleBuildMessage() {
     + '       Run `pnpm build` first, then re-run this check.'
 }
 
-/** The genuine host fence. Invoked with a stand-in carrying its two inputs. */
-const hostRequestRejection = HostConnectionService.prototype.requestRejection
+/** The genuine host fence (`HostConnectionService.admit`, DSH 0.2.3+). */
+const hostAdmit = HostConnectionService.prototype.admit
 
 /**
- * A Connection service whose admission is the host's own method. `trustedHosts`
- * and `browserAuth.isAuthenticated` are the only things that method reads.
+ * A Connection service whose admission is the host's own `admit`. The
+ * prototype is kept so `admit`'s internal `isTrustedRequest` call resolves;
+ * only the services that method reads are supplied.
  */
 function connection({ trustedHosts = [], authenticated = true } = {}) {
-  return {
-    trustedHosts,
-    browserAuth: { isAuthenticated: () => authenticated },
-    requestRejection: hostRequestRejection,
+  const fake = Object.create(HostConnectionService.prototype)
+  fake.trustedHosts = trustedHosts
+  fake.disposed = false
+  fake.owner = { get: () => ({ host: '127.0.0.1', protocol: 'http:' }) }
+  fake.authentication = {
+    authenticate: () => authenticated ? { peer: {} } : { rejection: 401 },
   }
+  fake.admit = function admit(request) { return hostAdmit.call(this, request) }
+  return fake
 }
 
 /**
@@ -445,7 +450,7 @@ try {
   server = createServer((req, res) => { main.registered.route.handler(req, res) })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const port = server.address().port
-  console.log(`[check-route-fence] built route on 127.0.0.1:${port}; host fence borrowed from @deepseek-ai/dsh-client-connection\n`)
+  console.log(`[check-route-fence] built route on 127.0.0.1:${port}; host fence borrowed from @deepseek-ai/dsh-client-connection (admit)\n`)
 
   // ── 1. admission ─────────────────────────────────────────────────────────
   for (const testCase of admissionCases(port)) {
